@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState, useRef } from 'react';
+import React, { useState, useRef, useEffect } from 'react';
 import { useKeePass } from '@/context/KeePassContext';
 import { App, Card, Button, Modal, Form, Input, Typography } from 'antd';
 import {
@@ -11,18 +11,110 @@ import {
   PlusOutlined,
   DatabaseOutlined,
   CloudUploadOutlined,
+  SafetyCertificateOutlined,
+  KeyOutlined,
 } from '@ant-design/icons';
 import styles from './UploadScreen.module.css';
 
-const { Title, Paragraph } = Typography;
+const { Paragraph } = Typography;
 
+// ─── Particle Canvas ───────────────────────────────────────────────
+interface Particle {
+  x: number;
+  y: number;
+  vx: number;
+  vy: number;
+  radius: number;
+  alpha: number;
+}
+
+const ParticleCanvas: React.FC = () => {
+  const canvasRef = useRef<HTMLCanvasElement>(null);
+
+  useEffect(() => {
+    const canvas = canvasRef.current;
+    if (!canvas) return;
+    const ctx = canvas.getContext('2d');
+    if (!ctx) return;
+
+    let animId: number;
+    const particles: Particle[] = [];
+    const PARTICLE_COUNT = 90;
+    const CONNECTION_DIST = 130;
+    const PRIMARY = '129, 140, 248';
+
+    const resize = () => {
+      canvas.width = canvas.offsetWidth;
+      canvas.height = canvas.offsetHeight;
+    };
+    resize();
+    window.addEventListener('resize', resize);
+
+    for (let i = 0; i < PARTICLE_COUNT; i++) {
+      particles.push({
+        x: Math.random() * canvas.width,
+        y: Math.random() * canvas.height,
+        vx: (Math.random() - 0.5) * 0.4,
+        vy: (Math.random() - 0.5) * 0.4,
+        radius: Math.random() * 1.8 + 0.6,
+        alpha: Math.random() * 0.5 + 0.2,
+      });
+    }
+
+    const draw = () => {
+      ctx.clearRect(0, 0, canvas.width, canvas.height);
+
+      for (let i = 0; i < particles.length; i++) {
+        const p = particles[i];
+        p.x += p.vx;
+        p.y += p.vy;
+        if (p.x < 0) p.x = canvas.width;
+        if (p.x > canvas.width) p.x = 0;
+        if (p.y < 0) p.y = canvas.height;
+        if (p.y > canvas.height) p.y = 0;
+
+        ctx.beginPath();
+        ctx.arc(p.x, p.y, p.radius, 0, Math.PI * 2);
+        ctx.fillStyle = `rgba(${PRIMARY}, ${p.alpha})`;
+        ctx.fill();
+
+        for (let j = i + 1; j < particles.length; j++) {
+          const q = particles[j];
+          const dx = p.x - q.x;
+          const dy = p.y - q.y;
+          const dist = Math.sqrt(dx * dx + dy * dy);
+          if (dist < CONNECTION_DIST) {
+            const lineAlpha = (1 - dist / CONNECTION_DIST) * 0.15;
+            ctx.beginPath();
+            ctx.moveTo(p.x, p.y);
+            ctx.lineTo(q.x, q.y);
+            ctx.strokeStyle = `rgba(${PRIMARY}, ${lineAlpha})`;
+            ctx.lineWidth = 0.8;
+            ctx.stroke();
+          }
+        }
+      }
+
+      animId = requestAnimationFrame(draw);
+    };
+
+    draw();
+    return () => {
+      cancelAnimationFrame(animId);
+      window.removeEventListener('resize', resize);
+    };
+  }, []);
+
+  return <canvas ref={canvasRef} className={styles.particleCanvas} />;
+};
+
+// ─── Main UploadScreen ─────────────────────────────────────────────
 export const UploadScreen: React.FC = () => {
   const { databases, addUploadedFiles, addDatabaseWithHandle, saveNewDatabase, selectDatabase, removeDatabase } = useKeePass();
   const { message } = App.useApp();
   const [isDragActive, setIsDragActive] = useState<boolean>(false);
   const [isCreateModalOpen, setIsCreateModalOpen] = useState<boolean>(false);
   const [form] = Form.useForm();
-
   const fileInputRef = useRef<HTMLInputElement>(null);
 
   const handleDrag = (e: React.DragEvent<HTMLDivElement>) => {
@@ -45,7 +137,6 @@ export const UploadScreen: React.FC = () => {
         message.error(`"${file.name}" is not a valid KeePass database (.kdbx file).`);
       }
     }
-    
     if (validFiles.length > 0) {
       await addUploadedFiles(validFiles);
       message.success(`Imported ${validFiles.length} database(s).`);
@@ -105,19 +196,12 @@ export const UploadScreen: React.FC = () => {
 
   const handleDropzoneClick = async () => {
     const shouldUsePicker = typeof window !== 'undefined' && !navigator.webdriver && 'showOpenFilePicker' in window;
-    
+
     if (shouldUsePicker) {
       try {
         const openFilePicker = (window as unknown as { showOpenFilePicker: (options?: unknown) => Promise<FileSystemFileHandle[]> }).showOpenFilePicker;
         const [handle] = await openFilePicker({
-          types: [
-            {
-              description: 'KeePass database',
-              accept: {
-                'application/octet-stream': ['.kdbx'],
-              },
-            },
-          ],
+          types: [{ description: 'KeePass database', accept: { 'application/octet-stream': ['.kdbx'] } }],
         });
         if (handle) {
           await addDatabaseWithHandle(handle);
@@ -137,17 +221,14 @@ export const UploadScreen: React.FC = () => {
 
   const handleCreateClick = async () => {
     const { name, password, confirmPassword } = form.getFieldsValue();
-
     if (!name || !password || !confirmPassword) {
       message.error('Please fill in all database fields.');
       return;
     }
-
     if (password !== confirmPassword) {
       message.error('Passwords do not match.');
       return;
     }
-
     const saved = await saveNewDatabase(name, password);
     if (saved) {
       setIsCreateModalOpen(false);
@@ -157,23 +238,32 @@ export const UploadScreen: React.FC = () => {
 
   return (
     <div className={styles.container}>
+      {/* Animated particle background */}
+      <ParticleCanvas />
+
+      {/* Big hero header */}
+      <div className={styles.hero}>
+        <div className={styles.heroLogoWrap}>
+          <div className={styles.heroLogoIcon}><KeyOutlined /></div>
+          <span className={styles.heroAppName}>KeePass<span>Web</span></span>
+        </div>
+        <p className={styles.heroTagline}>
+          Secure, client-side KeePass manager — your passwords never leave your browser.
+        </p>
+      </div>
+
       <div className={styles.workspace}>
         {/* Left Side: Upload Zone & Loaded DBs */}
         <div className={styles.panelLeft}>
           <Card className={styles.card}>
             <div className={styles.header}>
-              <div className={styles.logoIcon}>
-                <DatabaseOutlined />
-              </div>
-              <Title level={2} className={styles.title}>
-                KeePass Web Client
-              </Title>
+              <div className={styles.cardTitle}>Open a Database</div>
               <Paragraph className={styles.subtitle}>
-                Secure, client-side, local-only manager for your KeePass databases.
+                Drop or browse for a <code>.kdbx</code> file to get started.
               </Paragraph>
             </div>
 
-            {/* Styled Drag & Drop Zone */}
+            {/* Drag & Drop Zone */}
             <div
               className={`${styles.dropzone} ${isDragActive ? styles.dropzoneActive : ''}`}
               onDragEnter={handleDrag}
@@ -184,7 +274,7 @@ export const UploadScreen: React.FC = () => {
               style={{ cursor: 'pointer' }}
             >
               <InboxOutlined className={styles.dropzoneIcon} />
-              <span className={styles.dropzoneText}>Drag & drop database files here</span>
+              <span className={styles.dropzoneText}>Drag &amp; drop database files here</span>
               <span className={styles.dropzoneSubtext}>or click to browse (.kdbx)</span>
             </div>
 
@@ -248,21 +338,29 @@ export const UploadScreen: React.FC = () => {
           <div className={styles.securityHeader}>Why KeePass Web?</div>
           <div className={styles.featuresList}>
             <div className={styles.featureItem}>
-              <InboxOutlined className={styles.featureIcon} />
+              <SafetyCertificateOutlined className={styles.featureIcon} />
               <div>
                 <div className={styles.featureTitle}>100% Client-Side</div>
                 <div className={styles.featureDesc}>
-                  Your master password and database never leave your browser. Decryption and cryptographic operations run locally.
+                  Your master password and database never leave your browser. All cryptographic operations run locally in WebAssembly.
                 </div>
               </div>
             </div>
-
             <div className={styles.featureItem}>
               <CloudUploadOutlined className={styles.featureIcon} />
               <div>
                 <div className={styles.featureTitle}>Multiple Database Sync</div>
                 <div className={styles.featureDesc}>
-                  Load and search across multiple databases (e.g. personal and work credentials) simultaneously in a single clean dashboard.
+                  Load and search across multiple databases simultaneously — personal and work credentials in one clean dashboard.
+                </div>
+              </div>
+            </div>
+            <div className={styles.featureItem}>
+              <KeyOutlined className={styles.featureIcon} />
+              <div>
+                <div className={styles.featureTitle}>Direct File Saving</div>
+                <div className={styles.featureDesc}>
+                  Changes are written back directly to your local <code>.kdbx</code> file via the File System Access API — no export needed.
                 </div>
               </div>
             </div>
@@ -270,7 +368,7 @@ export const UploadScreen: React.FC = () => {
         </div>
       </div>
 
-      {/* Hidden File Input placed outside the clickable zone */}
+      {/* Hidden File Input */}
       <input
         id="keepass-file-input"
         ref={fileInputRef}
@@ -295,41 +393,21 @@ export const UploadScreen: React.FC = () => {
           initialValues={{ name: 'Passwords' }}
           style={{ marginTop: '1.25rem' }}
         >
-          <Form.Item
-            name="name"
-            label="Database Name"
-            rules={[{ required: true, message: 'Please input database name!' }]}
-          >
+          <Form.Item name="name" label="Database Name" rules={[{ required: true, message: 'Please input database name!' }]}>
             <Input placeholder="e.g. Passwords, Personal" size="large" />
           </Form.Item>
-
-          <Form.Item
-            name="password"
-            label="Master Password"
-            rules={[{ required: true, message: 'Please set a master password!' }]}
-          >
+          <Form.Item name="password" label="Master Password" rules={[{ required: true, message: 'Please set a master password!' }]}>
             <Input.Password placeholder="Set master password" size="large" />
           </Form.Item>
-
-          <Form.Item
-            name="confirmPassword"
-            label="Confirm Master Password"
-            rules={[{ required: true, message: 'Please confirm your password!' }]}
-          >
+          <Form.Item name="confirmPassword" label="Confirm Master Password" rules={[{ required: true, message: 'Please confirm your password!' }]}>
             <Input.Password placeholder="Confirm master password" size="large" />
           </Form.Item>
-
           <div style={{ marginBottom: '1rem', color: 'var(--text-muted)', fontSize: '0.85rem', lineHeight: 1.5 }}>
             The database is created and saved locally on your machine. Chrome will prompt you to choose where to save it.
           </div>
-
           <Form.Item style={{ marginBottom: 0, marginTop: '2rem', textAlign: 'right' }}>
-            <Button onClick={() => setIsCreateModalOpen(false)} style={{ marginRight: '0.75rem' }}>
-              Cancel
-            </Button>
-            <Button type="primary" htmlType="button" onClick={() => void handleCreateClick()}>
-              Create & Open
-            </Button>
+            <Button onClick={() => setIsCreateModalOpen(false)} style={{ marginRight: '0.75rem' }}>Cancel</Button>
+            <Button type="primary" htmlType="button" onClick={() => void handleCreateClick()}>Create &amp; Open</Button>
           </Form.Item>
         </Form>
       </Modal>
