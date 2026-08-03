@@ -1,0 +1,16 @@
+{
+  "name": "KeePass Web Client",
+  "short_name": "KeePassWeb",
+  "description": "Secure, client-side, local-only manager for your KeePass databases.",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#070a13",
+  "theme_color": "#818cf8",
+  "icons": [
+    {
+      "src": "https://cdn-icons-png.flaticon.com/512/3064/3064197.png",
+      "sizes": "512x512",
+      "type": "image/png"
+    }
+  ]
+}

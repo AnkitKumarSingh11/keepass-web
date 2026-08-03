@@ -9,9 +9,9 @@ import { PasswordScreen } from '@/components/PasswordScreen';
 import { Dashboard } from '@/components/Dashboard';
 
 function KeePassAppContent() {
-  const { file, isLocked } = useKeePass();
+  const { databases, activeDatabaseId, isLocked } = useKeePass();
 
-  if (!file) {
+  if (databases.length === 0 || activeDatabaseId === null) {
     return <UploadScreen />;
   }
 
@@ -22,28 +22,47 @@ function KeePassAppContent() {
   return <Dashboard />;
 }
 
-export default function Home() {
+function AppThemeProvider({ children }: { children: React.ReactNode }) {
+  const { themeMode } = useKeePass();
+  const isDark = themeMode === 'dark';
+
+  React.useEffect(() => {
+    if (typeof window !== 'undefined' && 'serviceWorker' in navigator) {
+      navigator.serviceWorker.register('/sw.js').catch((err) => {
+        console.warn('Service Worker registration failed', err);
+      });
+    }
+  }, []);
+
   return (
     <ConfigProvider
       theme={{
-        algorithm: theme.darkAlgorithm,
+        algorithm: isDark ? theme.darkAlgorithm : theme.defaultAlgorithm,
         token: {
           colorPrimary: '#818cf8',       // Indigo primary
-          colorBgBase: '#070a13',         // Midnight deep dark background
-          colorBgContainer: '#111926',    // Slate dark card background
-          colorBorder: 'rgba(148, 163, 184, 0.12)', // Border color matching globals.css
-          colorTextBase: '#f8fafc',       // Slate light text color
+          colorBgBase: isDark ? '#070a13' : '#f8fafc',
+          colorBgContainer: isDark ? '#111926' : '#ffffff',
+          colorBorder: isDark ? 'rgba(148, 163, 184, 0.12)' : '#e2e8f0',
+          colorTextBase: isDark ? '#f8fafc' : '#0f172a',
           borderRadius: 8,
         },
       }}
     >
-      <App>
-        <KeePassProvider>
+      {children}
+    </ConfigProvider>
+  );
+}
+
+export default function Home() {
+  return (
+    <App>
+      <KeePassProvider>
+        <AppThemeProvider>
           <main style={{ width: '100vw', height: '100vh', overflow: 'hidden' }}>
             <KeePassAppContent />
           </main>
-        </KeePassProvider>
-      </App>
-    </ConfigProvider>
+        </AppThemeProvider>
+      </KeePassProvider>
+    </App>
   );
 }

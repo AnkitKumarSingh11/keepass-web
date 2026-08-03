@@ -16,6 +16,7 @@ const geistMono = Geist_Mono({
 export const metadata: Metadata = {
   title: "KeePass Web Client",
   description: "Secure browser-based KeePass password manager",
+  manifest: "/manifest.json",
 };
 
 export default function RootLayout({

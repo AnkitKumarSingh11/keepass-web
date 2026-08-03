@@ -40,10 +40,18 @@
   --transition-normal: 250ms cubic-bezier(0.4, 0, 0.2, 1);
 }
 
-/* Light theme overrides only if preferred by user settings */
-@media (prefers-color-scheme: light) {
-  /* We still default to dark theme for maximum premium security client feel, 
-     but we allow standard overrides if they explicitly toggle it. */
+/* Light theme overrides class */
+body.lightTheme {
+  --bg-app: #f1f5f9;
+  --bg-card: rgba(255, 255, 255, 0.85);
+  --bg-input: #ffffff;
+  --bg-hover: rgba(148, 163, 184, 0.15);
+  --text-main: #0f172a;
+  --text-muted: #64748b;
+  --border: rgba(148, 163, 184, 0.25);
+  --glass-bg: rgba(255, 255, 255, 0.75);
+  --glass-border: rgba(148, 163, 184, 0.2);
+  --glass-shadow: 0 8px 32px 0 rgba(148, 163, 184, 0.1);
 }
 
 /* Base Reset */

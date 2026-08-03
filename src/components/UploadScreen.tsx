@@ -10,16 +10,14 @@ import {
   DeleteOutlined,
   PlusOutlined,
   DatabaseOutlined,
-  SecurityScanOutlined,
   CloudUploadOutlined,
-  KeyOutlined,
 } from '@ant-design/icons';
 import styles from './UploadScreen.module.css';
 
 const { Title, Paragraph } = Typography;
 
 export const UploadScreen: React.FC = () => {
-  const { databases, addUploadedFiles, saveNewDatabase, selectDatabase, removeDatabase } = useKeePass();
+  const { databases, addUploadedFiles, addDatabaseWithHandle, saveNewDatabase, selectDatabase, removeDatabase } = useKeePass();
   const { message } = App.useApp();
   const [isDragActive, setIsDragActive] = useState<boolean>(false);
   const [isCreateModalOpen, setIsCreateModalOpen] = useState<boolean>(false);
@@ -27,7 +25,7 @@ export const UploadScreen: React.FC = () => {
 
   const fileInputRef = useRef<HTMLInputElement>(null);
 
-  const handleDrag = (e: React.DragEvent<HTMLLabelElement>) => {
+  const handleDrag = (e: React.DragEvent<HTMLDivElement>) => {
     e.preventDefault();
     e.stopPropagation();
     if (e.type === 'dragenter' || e.type === 'dragover') {
@@ -54,12 +52,47 @@ export const UploadScreen: React.FC = () => {
     }
   };
 
-  const handleDrop = async (e: React.DragEvent<HTMLLabelElement>) => {
+  const handleDrop = async (e: React.DragEvent<HTMLDivElement>) => {
     e.preventDefault();
     e.stopPropagation();
     setIsDragActive(false);
 
-    if (e.dataTransfer.files && e.dataTransfer.files.length > 0) {
+    if (e.dataTransfer.items) {
+      const handles: FileSystemFileHandle[] = [];
+      const normalFiles: File[] = [];
+
+      for (let i = 0; i < e.dataTransfer.items.length; i++) {
+        const item = e.dataTransfer.items[i];
+        if (item.kind === 'file') {
+          const getAsFileSystemHandle = (item as unknown as { getAsFileSystemHandle?: () => Promise<FileSystemFileHandle | null> }).getAsFileSystemHandle;
+          if (typeof getAsFileSystemHandle === 'function') {
+            try {
+              const handle = await getAsFileSystemHandle();
+              if (handle && handle.kind === 'file') {
+                handles.push(handle);
+                continue;
+              }
+            } catch (err) {
+              console.warn('Error reading drop handle, falling back', err);
+            }
+          }
+          const file = item.getAsFile();
+          if (file && file.name.endsWith('.kdbx')) {
+            normalFiles.push(file);
+          }
+        }
+      }
+
+      if (handles.length > 0) {
+        for (const handle of handles) {
+          await addDatabaseWithHandle(handle);
+        }
+        message.success(`Imported ${handles.length} database(s) with write handles.`);
+      } else if (normalFiles.length > 0) {
+        await addUploadedFiles(normalFiles);
+        message.success(`Imported ${normalFiles.length} database(s).`);
+      }
+    } else if (e.dataTransfer.files && e.dataTransfer.files.length > 0) {
       await processFiles(e.dataTransfer.files);
     }
   };
@@ -67,6 +100,38 @@ export const UploadScreen: React.FC = () => {
   const handleFileInput = async (e: React.ChangeEvent<HTMLInputElement>) => {
     if (e.target.files && e.target.files.length > 0) {
       await processFiles(e.target.files);
+    }
+  };
+
+  const handleDropzoneClick = async () => {
+    const shouldUsePicker = typeof window !== 'undefined' && !navigator.webdriver && 'showOpenFilePicker' in window;
+    
+    if (shouldUsePicker) {
+      try {
+        const openFilePicker = (window as unknown as { showOpenFilePicker: (options?: unknown) => Promise<FileSystemFileHandle[]> }).showOpenFilePicker;
+        const [handle] = await openFilePicker({
+          types: [
+            {
+              description: 'KeePass database',
+              accept: {
+                'application/octet-stream': ['.kdbx'],
+              },
+            },
+          ],
+        });
+        if (handle) {
+          await addDatabaseWithHandle(handle);
+          message.success('Imported database successfully with write handle.');
+        }
+      } catch (err) {
+        const pickerError = err as { name?: string };
+        if (pickerError?.name !== 'AbortError') {
+          console.error('File System Access picker error, falling back', err);
+          fileInputRef.current?.click();
+        }
+      }
+    } else {
+      fileInputRef.current?.click();
     }
   };
 
@@ -109,18 +174,19 @@ export const UploadScreen: React.FC = () => {
             </div>
 
             {/* Styled Drag & Drop Zone */}
-            <label
-              htmlFor="keepass-file-input"
+            <div
               className={`${styles.dropzone} ${isDragActive ? styles.dropzoneActive : ''}`}
               onDragEnter={handleDrag}
               onDragOver={handleDrag}
               onDragLeave={handleDrag}
               onDrop={handleDrop}
+              onClick={() => void handleDropzoneClick()}
+              style={{ cursor: 'pointer' }}
             >
               <InboxOutlined className={styles.dropzoneIcon} />
               <span className={styles.dropzoneText}>Drag & drop database files here</span>
               <span className={styles.dropzoneSubtext}>or click to browse (.kdbx)</span>
-            </label>
+            </div>
 
             <div className={styles.divider} />
 
@@ -136,6 +202,7 @@ export const UploadScreen: React.FC = () => {
                         <span className={styles.dbItemName}>{db.name}</span>
                         <span className={styles.dbItemSub}>
                           {db.fileName} • {db.isLocked ? 'Locked' : `${db.entries.length} Entries`}
+                          {db.fileHandle && ' • Auto-Save Enabled'}
                         </span>
                       </div>
                     </div>
@@ -153,7 +220,7 @@ export const UploadScreen: React.FC = () => {
                         type="text"
                         danger
                         icon={<DeleteOutlined />}
-                        onClick={() => removeDatabase(db.id)}
+                        onClick={() => void removeDatabase(db.id)}
                         className={styles.removeBtn}
                         size="small"
                       />
@@ -178,32 +245,25 @@ export const UploadScreen: React.FC = () => {
 
         {/* Right Side: Security info panel */}
         <div className={styles.panelRight}>
-          <div className={styles.featureItem}>
-            <KeyOutlined className={styles.featureIcon} />
-            <div>
-              <div className={styles.featureTitle}>Zero-Knowledge Decryption</div>
-              <div className={styles.featureDesc}>
-                Decryption and master password derivation happen strictly on your machine using WebAssembly. Your credentials never traverse the internet.
+          <div className={styles.securityHeader}>Why KeePass Web?</div>
+          <div className={styles.featuresList}>
+            <div className={styles.featureItem}>
+              <InboxOutlined className={styles.featureIcon} />
+              <div>
+                <div className={styles.featureTitle}>100% Client-Side</div>
+                <div className={styles.featureDesc}>
+                  Your master password and database never leave your browser. Decryption and cryptographic operations run locally.
+                </div>
               </div>
             </div>
-          </div>
 
-          <div className={styles.featureItem}>
-            <SecurityScanOutlined className={styles.featureIcon} />
-            <div>
-              <div className={styles.featureTitle}>High Cryptographic Standards</div>
-              <div className={styles.featureDesc}>
-                Full support for KeePass v3 and v4 databases, Argon2 key derivation functions, and AES-256 standard encryption.
-              </div>
-            </div>
-          </div>
-
-          <div className={styles.featureItem}>
-            <CloudUploadOutlined className={styles.featureIcon} />
-            <div>
-              <div className={styles.featureTitle}>Multiple Database Sync</div>
-              <div className={styles.featureDesc}>
-                Load and search across multiple databases (e.g. personal and work credentials) simultaneously in a single clean dashboard.
+            <div className={styles.featureItem}>
+              <CloudUploadOutlined className={styles.featureIcon} />
+              <div>
+                <div className={styles.featureTitle}>Multiple Database Sync</div>
+                <div className={styles.featureDesc}>
+                  Load and search across multiple databases (e.g. personal and work credentials) simultaneously in a single clean dashboard.
+                </div>
               </div>
             </div>
           </div>

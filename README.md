@@ -1,64 +1,84 @@
-# KeePass Web (keepass-web)
+# KeePass Web
 
-A secure, modern, and offline-first web-based KeePass (.kdbx) database manager built using Next.js, React, and TypeScript. 
+KeePass Web is a local-first web client for working with KeePass `.kdbx` databases in the browser. It decrypts and edits databases client-side with Next.js, React, TypeScript, `kdbxweb`, and WebAssembly-based Argon2, with no backend service in the data path.
 
-## 🚀 Features & Roadmap
+## What It Does
 
-### 📦 Phase 1: Core Functionality (Read-Only)
-* **Upload KeePass Database**: Local-only file upload of `.kdbx` databases.
-* **Master Password Prompt**: Secure password input field for decryption.
-* **Decrypt Database**: Client-side decryption of KeePass database.
-* **List Entries**: Browse through all credentials in the decrypted database.
-* **Search Passwords**: Instant search/filter functionality across title, username, and URL.
-* **Copy Username & Password**: Quick copy buttons with visual feedback.
-* **View Notes**: View detailed fields and notes for each credential entry.
+- Import existing KeePass databases from your machine.
+- Create a brand new KeePass database locally.
+- Unlock databases in the browser and browse folders and entries.
+- Search credentials, copy fields, and manage multiple opened databases.
+- Save changes back to disk with browser file-system support when available.
+- Keep the app shell available offline with a service worker and cache-backed local storage.
 
-### 🛠️ Phase 2: Write Capabilities & Advanced Fields
-* **Write Support**: Add, edit, and delete database entries.
-* **Groups & Folders**: Browse, create, and organize entries using the native KeePass folder structure.
-* **Attachments**: View and manage file attachments stored within entries.
-* **Tags**: Tag entries for better organization and quick filtering.
-* **Expiry Dates**: Display and set expiry dates for credentials.
-* **Download updated KDBX**: Re-encrypt and download the updated `.kdbx` file locally.
+## Privacy Model
 
-### 🎨 Phase 3: Browser UX & Security Improvements
-* **Dark Mode**: Sleek dark theme alongside standard light mode.
-* **Keyboard Shortcuts**: Power-user hotkeys for navigation, copying, and locking.
-* **Command Palette**: Quick launcher for navigating entries and trigger actions.
-* **Recently Used Entries**: Track and suggest recently accessed credentials.
-* **Auto-Lock after Inactivity**: Automatically locks/discards the decrypted database memory after inactivity.
-* **Clipboard Auto-Clear**: Automatically clear copied password/username from clipboard after a preset time.
+- No database content is sent to a server.
+- Password derivation and decryption happen in the browser.
+- Imported database buffers are cached locally in IndexedDB for offline reopening.
+- The app registers a service worker so the shell remains available offline.
+- Chrome and Edge get the best save/open experience because the app uses the File System Access API when the browser supports it.
 
-### 📱 Phase 4: PWA & Offline Support
-* **Progressive Web App (PWA)**: Installable as a native desktop/mobile application.
-* **Offline Support**: Run fully offline without any network dependency.
-* **Local Encrypted Cache**: Encrypt and cache database state in IndexedDB (optional, opt-in).
+## Main Screens
 
----
+- Upload and manager screen: import files, create databases, and manage loaded databases.
+- Unlock screen: enter the master password for a locked database.
+- Dashboard: browse folders and entries, search, copy data, export subsets, and switch between opened databases.
 
-## 🛠️ Tech Stack
-* **Framework**: [Next.js](https://nextjs.org/) (App Router)
-* **Language**: TypeScript
-* **Styling**: Vanilla CSS (CSS Modules)
-* **Logic**: Client-side cryptography (KeePass decryption will happen entirely in-browser)
+## Browser Support
 
----
+- Recommended: Chrome or Edge on desktop.
+- Supported with fallback behavior: browsers without the File System Access API can still import and download databases, but they will not get the same direct save/open handle workflow.
+- Offline support works in any browser that supports service workers and IndexedDB.
 
-## ⚙️ Getting Started
+## How It Works
 
-### Installation
-Install the project dependencies:
+1. The upload screen accepts `.kdbx` files from a file picker or drag and drop.
+2. The context stores database buffers locally and decrypts with `argon2-browser` plus `kdbxweb`.
+3. The dashboard lets you switch between opened databases with the selector in the top-left corner.
+4. Database changes stay local and can be exported or saved back to disk without a server round trip.
+
+## Development
+
+Install dependencies:
+
 ```bash
 npm install
 ```
 
-### Run the Development Server
+Start the dev server:
+
 ```bash
 npm run dev
 ```
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
 
-### Build for Production
+Run lint:
+
+```bash
+npm run lint
+```
+
+Build for production:
+
 ```bash
 npm run build
 ```
+
+## Project Structure
+
+- `src/app/` - app shell, theme setup, and service worker registration.
+- `src/components/` - upload, unlock, dashboard, and supporting UI.
+- `src/context/` - KeePass state management and database operations.
+- `src/lib/` - KeePass crypto helpers, cache helpers, and database utilities.
+- `public/` - static assets and offline manifest/service worker assets.
+
+## Notes For Contributors
+
+- Keep browser warnings out of the console; Next dev overlays can intercept clicks when warnings are present.
+- Preserve local-first behavior. Do not add network calls for database content.
+- Test changes in Chrome if they touch save/open or file picker behavior.
+- Prefer small, focused edits and keep the UI consistent with the current dark glassmorphism style.
+
+## License
+
+No license file is currently included in the repository.
